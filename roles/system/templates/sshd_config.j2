@@ -1,0 +1,27 @@
+# Managed by Ansible.
+
+Port {{ system_ssh_port }}
+PermitRootLogin {{ system_ssh_permit_root_login }}
+PubkeyAuthentication {{ 'yes' if system_ssh_pubkey_authentication else 'no' }}
+PasswordAuthentication {{ 'yes' if system_ssh_password_authentication else 'no' }}
+KbdInteractiveAuthentication {{ 'yes' if system_ssh_kbd_interactive_authentication else 'no' }}
+AuthenticationMethods {{ system_ssh_authentication_methods }}
+PermitEmptyPasswords {{ 'yes' if system_ssh_permit_empty_passwords else 'no' }}
+UsePAM {{ 'yes' if system_ssh_use_pam else 'no' }}
+LoginGraceTime {{ system_ssh_login_grace_time }}
+MaxAuthTries {{ system_ssh_max_auth_tries }}
+MaxSessions {{ system_ssh_max_sessions }}
+ClientAliveInterval {{ system_ssh_client_alive_interval }}
+ClientAliveCountMax {{ system_ssh_client_alive_count_max }}
+AllowAgentForwarding {{ 'yes' if system_ssh_allow_agent_forwarding else 'no' }}
+AllowTcpForwarding {{ 'yes' if system_ssh_allow_tcp_forwarding else 'no' }}
+AllowStreamLocalForwarding {{ 'yes' if system_ssh_allow_streamlocal_forwarding else 'no' }}
+X11Forwarding {{ 'yes' if system_ssh_x11_forwarding else 'no' }}
+PermitTunnel {{ 'yes' if system_ssh_permit_tunnel else 'no' }}
+DisableForwarding {{ 'yes' if system_ssh_disable_forwarding else 'no' }}
+AllowUsers {{ system_ssh_allowed_users | join(' ') }}
+LogLevel {{ system_ssh_log_level }}
+PrintMotd no
+Subsystem sftp internal-sftp
+
+Include /etc/ssh/sshd_config.d/*.conf

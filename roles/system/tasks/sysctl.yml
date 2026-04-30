@@ -1,0 +1,10 @@
+---
+- name: Deploy sysctl hardening profile
+  template:
+    src: sysctl-hardening.conf.j2
+    dest: "{{ system_sysctl_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: system_sysctl_enabled
+  notify: Apply sysctl settings

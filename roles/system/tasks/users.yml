@@ -1,0 +1,43 @@
+---
+- name: Ensure admin primary group exists
+  group:
+    name: "{{ system_admin_group }}"
+    state: present
+
+- name: Ensure admin user exists
+  user:
+    name: "{{ system_admin_user }}"
+    group: "{{ system_admin_group }}"
+    groups:
+      - "{{ system_admin_sudo_group }}"
+    append: true
+    shell: "{{ system_admin_shell }}"
+    home: "{{ system_admin_home }}"
+    create_home: "{{ system_admin_create_home }}"
+    password_lock: true
+    state: present
+
+- name: Ensure admin .ssh directory exists
+  file:
+    path: "{{ system_admin_home }}/.ssh"
+    state: directory
+    owner: "{{ system_admin_user }}"
+    group: "{{ system_admin_group }}"
+    mode: "0700"
+
+- name: Install admin authorized keys
+  copy:
+    dest: "{{ system_admin_home }}/.ssh/authorized_keys"
+    content: "{{ (system_admin_authorized_keys | unique | join('\n')) ~ '\n' }}"
+    owner: "{{ system_admin_user }}"
+    group: "{{ system_admin_group }}"
+    mode: "0600"
+
+- name: Grant admin sudo privileges
+  copy:
+    dest: "/etc/sudoers.d/90-{{ system_admin_user }}"
+    content: "{{ system_admin_user }} ALL=(ALL:ALL) {{ 'NOPASSWD:' if system_admin_sudo_nopasswd else '' }}ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

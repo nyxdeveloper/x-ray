@@ -1,0 +1,17 @@
+---
+- name: Deploy fail2ban jail.local
+  template:
+    src: jail.local.j2
+    dest: "{{ system_fail2ban_jail_local_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: system_fail2ban_enabled
+  notify: Restart fail2ban
+
+- name: Ensure fail2ban service is enabled
+  service:
+    name: "{{ system_fail2ban_service_name }}"
+    enabled: true
+    state: started
+  when: system_fail2ban_enabled

@@ -1,0 +1,22 @@
+---
+# First run:
+#   - keep ansible_user=root
+#   - keep ansible_port=22
+#   - keep system_bootstrap_mode=true
+# After the first successful run:
+#   - set ansible_user=admin
+#   - set ansible_port=8422
+#   - set system_bootstrap_mode=false
+system_bootstrap_mode: true
+
+system_ssh_port: 8422
+
+# Replace with your real public key(s) before running the playbook.
+system_admin_authorized_keys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFX71CUr+YHJlg+8Xedjd7cXkf/iYrhUPVdQgg0kSzpu nyxdeveloper
+
+system_firewall_allowed_tcp_ports:
+  - "{{ system_ssh_port }}"
+  - 7433
+
+system_firewall_allowed_udp_ports: []

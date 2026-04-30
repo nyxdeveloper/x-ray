@@ -1,0 +1,18 @@
+---
+- name: Deploy nftables ruleset
+  template:
+    src: nftables.conf.j2
+    dest: "{{ system_firewall_config_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "{{ system_nft_binary_path }} -c -f %s"
+  when: system_firewall_enabled
+  notify: Restart nftables
+
+- name: Ensure nftables service is enabled
+  service:
+    name: "{{ system_firewall_service_name }}"
+    enabled: true
+    state: started
+  when: system_firewall_enabled

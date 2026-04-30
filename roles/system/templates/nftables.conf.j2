@@ -1,0 +1,46 @@
+#!/usr/sbin/nft -f
+
+flush ruleset
+
+table inet filter {
+    chain input {
+        type filter hook input priority 0; policy drop;
+
+        ct state vmap { established : accept, related : accept, invalid : drop }
+        iifname "lo" accept
+
+        ip protocol icmp icmp type { destination-unreachable, time-exceeded, parameter-problem } accept
+{% if system_firewall_allow_icmp_echo %}
+        ip protocol icmp icmp type echo-request limit rate {{ system_firewall_icmp_echo_rate }} accept
+{% endif %}
+        ip6 nexthdr icmpv6 icmpv6 type {
+            destination-unreachable,
+            packet-too-big,
+            time-exceeded,
+            parameter-problem,
+            nd-router-advert,
+            nd-neighbor-solicit,
+            nd-neighbor-advert
+        } accept
+{% if system_firewall_allow_icmp_echo %}
+        ip6 nexthdr icmpv6 icmpv6 type echo-request limit rate {{ system_firewall_icmp_echo_rate }} accept
+{% endif %}
+{% if system_effective_allowed_tcp_ports | length > 0 %}
+        tcp dport { {{ system_effective_allowed_tcp_ports | join(', ') }} } accept
+{% endif %}
+{% if system_effective_allowed_udp_ports | length > 0 %}
+        udp dport { {{ system_effective_allowed_udp_ports | join(', ') }} } accept
+{% endif %}
+{% if system_firewall_log_denied %}
+        log prefix "[nftables-drop] " flags all counter drop
+{% endif %}
+    }
+
+    chain forward {
+        type filter hook forward priority 0; policy drop;
+    }
+
+    chain output {
+        type filter hook output priority 0; policy accept;
+    }
+}

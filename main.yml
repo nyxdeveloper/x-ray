@@ -1,0 +1,8 @@
+---
+- name: Setup
+  hosts: all
+  serial: 1
+  become: true
+  roles:
+    - system
+    # - xray

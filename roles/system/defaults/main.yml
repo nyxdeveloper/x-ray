@@ -1,0 +1,108 @@
+---
+system_bootstrap_mode: true
+system_bootstrap_ssh_port: 22
+
+system_admin_user: admin
+system_admin_group: "{{ system_admin_user }}"
+system_admin_home: "/home/{{ system_admin_user }}"
+system_admin_shell: /bin/bash
+system_admin_create_home: true
+system_admin_authorized_keys: []
+system_admin_sudo_nopasswd: true
+system_admin_sudo_group_map:
+  Debian: sudo
+  RedHat: wheel
+system_admin_sudo_group: "{{ system_admin_sudo_group_map.get(ansible_os_family, 'sudo') }}"
+
+system_ssh_port: 8422
+system_ssh_allowed_users:
+  - "{{ system_admin_user }}"
+system_ssh_service_name_map:
+  Debian: ssh
+  RedHat: sshd
+system_ssh_service_name: "{{ system_ssh_service_name_map.get(ansible_os_family, 'sshd') }}"
+system_ssh_config_path: /etc/ssh/sshd_config
+system_sshd_binary_path: /usr/sbin/sshd
+system_ssh_login_grace_time: 30
+system_ssh_max_auth_tries: 3
+system_ssh_max_sessions: 2
+system_ssh_client_alive_interval: 300
+system_ssh_client_alive_count_max: 2
+system_ssh_authentication_methods: publickey
+system_ssh_allow_tcp_forwarding: false
+system_ssh_allow_agent_forwarding: false
+system_ssh_allow_streamlocal_forwarding: false
+system_ssh_x11_forwarding: false
+system_ssh_disable_forwarding: true
+system_ssh_permit_tunnel: false
+system_ssh_use_pam: true
+system_ssh_log_level: VERBOSE
+system_ssh_password_authentication: false
+system_ssh_kbd_interactive_authentication: false
+system_ssh_pubkey_authentication: true
+system_ssh_permit_root_login: "no"
+system_ssh_permit_empty_passwords: false
+
+system_firewall_enabled: true
+system_firewall_service_name: nftables
+system_firewall_config_path: /etc/nftables.conf
+system_nft_binary_path: /usr/sbin/nft
+system_firewall_allow_icmp_echo: false
+system_firewall_icmp_echo_rate: 5/second
+system_firewall_log_denied: false
+system_firewall_allowed_tcp_ports:
+  - "{{ system_ssh_port }}"
+system_firewall_allowed_udp_ports: []
+
+system_fail2ban_enabled: true
+system_fail2ban_service_name: fail2ban
+system_fail2ban_jail_local_path: /etc/fail2ban/jail.local
+system_fail2ban_banaction: nftables-multiport
+system_fail2ban_bantime: 1h
+system_fail2ban_findtime: 10m
+system_fail2ban_maxretry: 5
+system_fail2ban_backend: auto
+system_fail2ban_ignoreip:
+  - 127.0.0.1/8
+  - ::1
+
+system_package_upgrade: true
+system_packages_common:
+  - sudo
+  - openssh-server
+  - nftables
+  - fail2ban
+
+system_supported_os_families:
+  - Debian
+  - RedHat
+
+system_sysctl_enabled: true
+system_sysctl_file: /etc/sysctl.d/99-xray-system-hardening.conf
+system_sysctl_settings:
+  fs.protected_hardlinks: "1"
+  fs.protected_symlinks: "1"
+  fs.suid_dumpable: "0"
+  kernel.dmesg_restrict: "1"
+  kernel.kptr_restrict: "2"
+  kernel.randomize_va_space: "2"
+  net.ipv4.conf.all.accept_redirects: "0"
+  net.ipv4.conf.default.accept_redirects: "0"
+  net.ipv4.conf.all.accept_source_route: "0"
+  net.ipv4.conf.default.accept_source_route: "0"
+  net.ipv4.conf.all.log_martians: "1"
+  net.ipv4.conf.default.log_martians: "1"
+  net.ipv4.conf.all.rp_filter: "1"
+  net.ipv4.conf.default.rp_filter: "1"
+  net.ipv4.conf.all.secure_redirects: "0"
+  net.ipv4.conf.default.secure_redirects: "0"
+  net.ipv4.conf.all.send_redirects: "0"
+  net.ipv4.conf.default.send_redirects: "0"
+  net.ipv4.icmp_echo_ignore_broadcasts: "1"
+  net.ipv4.icmp_ignore_bogus_error_responses: "1"
+  net.ipv4.tcp_syncookies: "1"
+  net.ipv6.conf.all.accept_redirects: "0"
+  net.ipv6.conf.default.accept_redirects: "0"
+  net.ipv6.conf.all.accept_source_route: "-1"
+  net.ipv6.conf.default.accept_source_route: "-1"
+  

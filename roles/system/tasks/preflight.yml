@@ -1,0 +1,39 @@
+---
+- name: Assert supported target platform
+  assert:
+    that:
+      - ansible_os_family in system_supported_os_families
+      - ansible_service_mgr == 'systemd'
+    fail_msg: >-
+      The system role currently supports only systemd hosts from
+      {{ system_supported_os_families | join(', ') }}.
+
+- name: Assert required security variables
+  assert:
+    that:
+      - system_admin_user | length > 0
+      - system_admin_authorized_keys | length > 0
+      - system_admin_authorized_keys | reject('equalto', '') | list | length == system_admin_authorized_keys | length
+      - system_admin_user in system_ssh_allowed_users
+      - system_ssh_port | int > 0
+      - system_ssh_port | int < 65536
+      - system_ssh_port | int in (system_firewall_allowed_tcp_ports | map('int') | list)
+    fail_msg: >-
+      Define at least one SSH public key in system_admin_authorized_keys and
+      keep system_ssh_port open in system_firewall_allowed_tcp_ports.
+
+- name: Build effective firewall port lists
+  set_fact:
+    system_effective_allowed_tcp_ports: >-
+      {{
+        (
+          (system_firewall_allowed_tcp_ports | map('int') | list)
+          + (
+            [ansible_port | default(system_bootstrap_ssh_port, true) | int]
+            if system_bootstrap_mode
+            else []
+          )
+        ) | unique | sort
+      }}
+    system_effective_allowed_udp_ports: >-
+      {{ system_firewall_allowed_udp_ports | map('int') | list | unique | sort }}

@@ -1,0 +1,11 @@
+[DEFAULT]
+banaction = {{ system_fail2ban_banaction }}
+bantime = {{ system_fail2ban_bantime }}
+findtime = {{ system_fail2ban_findtime }}
+maxretry = {{ system_fail2ban_maxretry }}
+backend = {{ system_fail2ban_backend }}
+ignoreip = {{ system_fail2ban_ignoreip | join(' ') }}
+
+[sshd]
+enabled = true
+port = {{ system_ssh_port }}

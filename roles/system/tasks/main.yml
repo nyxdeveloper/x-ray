@@ -1,0 +1,24 @@
+---
+- name: Run system preflight checks
+  import_tasks: preflight.yml
+
+- name: Upgrade packages and install dependencies
+  import_tasks: packages.yml
+
+- name: Create administrative access
+  import_tasks: users.yml
+
+- name: Apply kernel hardening settings
+  import_tasks: sysctl.yml
+
+- name: Lock down the firewall
+  import_tasks: firewall.yml
+
+- name: Harden SSH access
+  import_tasks: ssh.yml
+
+- name: Configure fail2ban
+  import_tasks: fail2ban.yml
+
+- name: Flush pending service reloads
+  meta: flush_handlers

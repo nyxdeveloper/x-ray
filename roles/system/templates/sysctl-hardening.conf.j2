@@ -1,0 +1,5 @@
+# Managed by Ansible.
+# Conservative host-level hardening; avoid enabling router-specific behavior here.
+{% for key, value in system_sysctl_settings | dictsort %}
+{{ key }} = {{ value }}
+{% endfor %}
