@@ -1,0 +1,31 @@
+[Unit]
+Description=Xray Service
+Documentation=https://xtls.github.io/ https://github.com/XTLS/Xray-core
+After=network-online.target nss-lookup.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ xray_system_user }}
+Group={{ xray_system_group }}
+ExecStart={{ xray_binary_path }} run -config {{ xray_config_path }}
+Restart=on-failure
+RestartSec=5
+LimitNOFILE={{ xray_service_limit_nofile }}
+StateDirectory=xray
+LogsDirectory=xray
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+MemoryDenyWriteExecute=true
+LockPersonality=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+ReadWritePaths={{ xray_state_dir }} {{ xray_log_dir }}
+
+[Install]
+WantedBy=multi-user.target

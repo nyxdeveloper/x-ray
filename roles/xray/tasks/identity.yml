@@ -1,0 +1,126 @@
+---
+- name: Check existing Xray identity
+  stat:
+    path: "{{ xray_identity_path }}"
+  register: xray_identity_stat
+
+- name: Generate Xray REALITY keypair
+  command: "{{ xray_binary_path }} x25519"
+  register: xray_x25519_output
+  changed_when: true
+  when: not xray_identity_stat.stat.exists
+
+- name: Build generated Xray REALITY keypair output
+  set_fact:
+    xray_generated_identity_output: >-
+      {{
+        (
+          (xray_x25519_output.stdout | default(''))
+          ~ '\n' ~
+          (xray_x25519_output.stderr | default(''))
+        )
+      }}
+  when: not xray_identity_stat.stat.exists
+
+- name: Build generated Xray REALITY keypair lines
+  set_fact:
+    xray_generated_identity_lines: >-
+      {{
+        (
+          (xray_x25519_output.stdout_lines | default([]))
+          + (xray_x25519_output.stderr_lines | default([]))
+        )
+      }}
+  when: not xray_identity_stat.stat.exists
+
+- name: Parse generated Xray REALITY keypair
+  set_fact:
+    xray_generated_private_key_line: "{{ xray_generated_identity_lines[0] if (xray_generated_identity_lines | length > 0) else '' }}"
+    xray_generated_public_key_line: "{{ xray_generated_identity_lines[1] if (xray_generated_identity_lines | length > 1) else '' }}"
+  when:
+    - not xray_identity_stat.stat.exists
+    - xray_generated_identity_output | length > 0
+
+- name: Extract generated Xray REALITY keypair values
+  set_fact:
+    xray_generated_private_key: >-
+      {{
+        (
+          xray_generated_private_key_line.split(': ', 1)[1]
+          if (': ' in xray_generated_private_key_line)
+          else ''
+        )
+      }}
+    xray_generated_public_key: >-
+      {{
+        (
+          xray_generated_public_key_line.split(': ', 1)[1]
+          if (': ' in xray_generated_public_key_line)
+          else ''
+        )
+      }}
+  when:
+    - not xray_identity_stat.stat.exists
+    - xray_generated_identity_output | length > 0
+
+- name: Set empty generated Xray REALITY keypair values when output is blank
+  set_fact:
+    xray_generated_private_key_line: ""
+    xray_generated_public_key_line: ""
+    xray_generated_private_key: ""
+    xray_generated_public_key: ""
+  when:
+    - not xray_identity_stat.stat.exists
+    - xray_generated_identity_output | length == 0
+
+- name: Assert generated Xray REALITY keypair was parsed successfully
+  assert:
+    that:
+      - xray_generated_private_key_line.startswith('PrivateKey:')
+      - xray_generated_public_key_line.startswith('Password (PublicKey):')
+      - (xray_generated_private_key | default('')) | length > 0
+      - (xray_generated_public_key | default('')) | length > 0
+    fail_msg: >-
+      Unable to parse `xray x25519` output on {{ inventory_hostname }}.
+      output={{ xray_generated_identity_output | trim }}
+  when: not xray_identity_stat.stat.exists
+
+- name: Persist Xray REALITY identity
+  copy:
+    dest: "{{ xray_identity_path }}"
+    content: |-
+      {
+        "private_key": "{{ xray_generated_private_key }}",
+        "public_key": "{{ xray_generated_public_key }}"
+      }
+    owner: root
+    group: "{{ xray_system_group }}"
+    mode: "0640"
+  when: not xray_identity_stat.stat.exists
+
+- name: Read Xray REALITY identity
+  slurp:
+    src: "{{ xray_identity_path }}"
+  register: xray_identity_raw
+
+- name: Build persisted Xray REALITY identity text
+  set_fact:
+    xray_identity_text: "{{ xray_identity_raw.content | b64decode }}"
+
+- name: Parse persisted Xray REALITY identity
+  set_fact:
+    xray_identity_data: "{{ xray_identity_text | from_yaml }}"
+
+- name: Extract persisted Xray REALITY identity values
+  set_fact:
+    xray_reality_private_key: "{{ xray_identity_data.private_key | default('') }}"
+    xray_reality_public_key: "{{ xray_identity_data.public_key | default('') }}"
+
+- name: Assert persisted Xray REALITY identity is valid
+  assert:
+    that:
+      - xray_reality_private_key | length > 0
+      - xray_reality_public_key | length > 0
+    fail_msg: >-
+      Unable to parse Xray identity file on {{ inventory_hostname }}:
+      {{ xray_identity_text | trim }}

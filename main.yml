@@ -1,8 +1,17 @@
 ---
-- name: Setup
+- name: Bootstrap system
   hosts: all
   serial: 1
   become: true
+  tags:
+    - system
   roles:
     - system
-    # - xray
+
+- name: Deploy Xray
+  hosts: all
+  become: true
+  tags:
+    - xray
+  roles:
+    - xray

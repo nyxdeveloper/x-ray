@@ -1,0 +1,18 @@
+---
+xray_gate_public_address: "{{ ansible_host }}"
+xray_gate_reality_target: www.microsoft.com:443
+xray_gate_reality_server_names:
+  - www.google.com
+  - www.yandex.ru
+  - www.music.yandex.ru
+  - www.vk.com
+  - www.mail.ru
+  - www.avito.ru
+  - www.sberbank.com
+  - www.online.sberbank.ru
+  - www.ozon.ru
+  - www.dzen.ru
+  - www.rutube.ru
+  - www.wildberries.ru
+  - www.vkvideo.ru
+  - www.vkvideo.ru

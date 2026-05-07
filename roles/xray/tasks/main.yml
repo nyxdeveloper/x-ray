@@ -1,2 +1,20 @@
 ---
-[]
+- name: Validate Xray inputs and build tunnel matrix
+  import_tasks: preflight.yml
+  when: xray_enabled
+
+- name: Install Xray core
+  import_tasks: install.yml
+  when: xray_enabled
+
+- name: Ensure host REALITY identity exists
+  import_tasks: identity.yml
+  when: xray_enabled
+
+- name: Deploy Xray runtime configuration
+  import_tasks: config.yml
+  when: xray_enabled
+
+- name: Build client artifacts
+  import_tasks: artifacts.yml
+  when: xray_enabled

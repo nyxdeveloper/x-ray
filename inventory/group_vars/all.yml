@@ -19,4 +19,85 @@ system_firewall_allowed_tcp_ports:
   - "{{ system_ssh_port }}"
   - 7433
 
-system_firewall_allowed_udp_ports: []
+system_firewall_allowed_udp_ports:
+  - 7433
+
+# Define only the matrix here; the role derives UUIDs, shortIds and links.
+# Example:
+# tunnels:
+#   - name: ru-gate01-nl-proxy-01
+#     gate: ru-gate01
+#     proxy: nl-proxy-01
+#     gate_server_names:
+#       - www.google.com
+#       - www.yandex.ru
+#   - name: ru-gate01-nl-proxy-02
+#     gate: ru-gate01
+#     proxy: nl-proxy-02
+#
+# tunnel_users:
+#   - name: user1
+#     tunnels:
+#       - ru-gate01-nl-proxy-01
+#       - ru-gate01-nl-proxy-02
+#   - name: user2
+#     tunnels:
+#       - ru-gate01-nl-proxy-02
+
+common_gate_server_names: &common_gate_server_names
+  - www.google.com
+  - www.yandex.ru
+  - www.music.yandex.ru
+  - www.vk.com
+  - www.mail.ru
+  - www.avito.ru
+  - www.sberbank.com
+  - www.online.sberbank.ru
+  - www.ozon.ru
+  - www.dzen.ru
+  - www.rutube.ru
+  - www.wildberries.ru
+  - www.vkvideo.ru
+
+tunnels:
+  - name: tunnel1
+    gate: ru-gate01
+    proxy: nl-proxy-01
+    gate_server_names: *common_gate_server_names
+  - name: tunnel2
+    gate: ru-gate01
+    proxy: nl-proxy-02
+    gate_server_names: *common_gate_server_names
+  - name: tunnel3
+    gate: ru-gate01
+    proxy: nl-proxy-03
+    gate_server_names: *common_gate_server_names
+  - name: tunnel4
+    gate: ru-gate01
+    proxy: nl-proxy-04
+    gate_server_names: *common_gate_server_names
+  - name: tunnel5
+    gate: ru-gate01
+    proxy: nl-proxy-05
+    gate_server_names: *common_gate_server_names
+
+tunnel_users:
+  - name: user1
+    tunnels:
+      - tunnel1
+  - name: user2
+    tunnels:
+      - tunnel2
+  - name: user3
+    tunnels:
+      - tunnel3
+  - name: user4
+    tunnels:
+      - tunnel4
+  - name: user5
+    tunnels:
+      - tunnel5
+
+# Keeps REALITY server-name selection stable for the same tunnel/user pair.
+# Change this token only when you intentionally want to reshuffle chosen names.
+xray_server_name_rotation_token: stable

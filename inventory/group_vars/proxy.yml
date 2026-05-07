@@ -1,0 +1,8 @@
+---
+xray_proxy_public_address: "{{ ansible_host }}"
+xray_proxy_reality_target: www.microsoft.com:443
+xray_proxy_reality_server_names:
+  - www.microsoft.com
+  - www.github.com
+  - www.docker.com
+  - www.hub.docker.com

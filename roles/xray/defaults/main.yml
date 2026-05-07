@@ -1,0 +1,78 @@
+---
+xray_enabled: true
+
+xray_version: 26.4.17
+xray_github_api_base: https://api.github.com/repos/XTLS/Xray-core/releases
+xray_arch_map:
+  x86_64: 64
+  amd64: 64
+  aarch64: arm64-v8a
+  arm64: arm64-v8a
+  armv7l: arm32-v7a
+  armv6l: arm32-v6
+
+xray_packages:
+  - ca-certificates
+  - unzip
+
+xray_binary_path: /usr/local/bin/xray
+xray_config_dir: /usr/local/etc/xray
+xray_config_path: "{{ xray_config_dir }}/config.json"
+xray_service_path: /etc/systemd/system/xray.service
+xray_service_name: xray
+xray_download_dir: /usr/local/src/xray
+xray_state_dir: /var/lib/xray
+xray_identity_path: "{{ xray_state_dir }}/identity.json"
+xray_log_dir: /var/log/xray
+xray_download_timeout: 60
+xray_download_retries: 4
+xray_download_retry_delay: 5
+xray_system_user: xray
+xray_system_group: xray
+xray_service_limit_nofile: 1048576
+
+xray_log_level: warning
+xray_routing_domain_strategy: AsIs
+xray_vless_flow: xtls-rprx-vision
+xray_listen_address: "::"
+xray_gate_listen_port: 7433
+xray_proxy_listen_port: 7433
+
+xray_gate_public_address: "{{ ansible_host | default(inventory_hostname) }}"
+xray_proxy_public_address: "{{ ansible_host | default(inventory_hostname) }}"
+
+xray_reality_target: www.microsoft.com:443
+xray_reality_server_names:
+  - www.microsoft.com
+xray_reality_fingerprint: chrome
+xray_reality_spider_x: /
+xray_reality_show_debug: false
+xray_reality_max_time_diff: 0
+xray_server_name_rotation_token: stable
+
+xray_gate_reality_target: "{{ xray_reality_target }}"
+xray_gate_reality_server_names: "{{ xray_reality_server_names }}"
+xray_gate_reality_fingerprint: "{{ xray_reality_fingerprint }}"
+xray_gate_reality_spider_x: "{{ xray_reality_spider_x }}"
+
+xray_proxy_reality_target: "{{ xray_reality_target }}"
+xray_proxy_reality_server_names: "{{ xray_reality_server_names }}"
+xray_proxy_reality_fingerprint: "{{ xray_reality_fingerprint }}"
+xray_proxy_reality_spider_x: "{{ xray_reality_spider_x }}"
+
+xray_sniffing_enabled: true
+xray_sniffing_dest_override:
+  - http
+  - tls
+  - quic
+
+xray_uuid_namespace: 9cf4e21d-1b52-4f52-88a2-2d7b76e613b4
+xray_shortid_salt: xray-tunnel-shortids
+
+xray_generate_client_artifacts: true
+xray_client_artifacts_dir: "{{ playbook_dir }}/artifacts/xray"
+xray_client_artifacts_file: "{{ xray_client_artifacts_dir }}/client-links.yaml"
+xray_client_link_type: tcp
+
+tunnels: []
+tunnel_users: []

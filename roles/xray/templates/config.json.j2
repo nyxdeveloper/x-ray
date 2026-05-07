@@ -1,0 +1,152 @@
+{
+  "log": {
+    "loglevel": "{{ xray_log_level }}"
+  },
+  "inbounds": [
+{% set inbound_comma = joiner(",\n") %}
+{% if xray_host_is_gate and (xray_gate_pairs | length > 0) %}
+{{ inbound_comma() }}    {
+      "tag": "gate-in",
+      "listen": "{{ xray_listen_address }}",
+      "port": {{ xray_gate_listen_port }},
+      "protocol": "vless",
+      "settings": {
+        "decryption": "none",
+        "clients": [
+{% for pair in xray_gate_pairs %}
+          {
+            "id": "{{ pair.gate_id }}",
+            "email": "{{ pair.gate_email }}",
+            "flow": "{{ xray_vless_flow }}"
+          }{% if not loop.last %},{% endif %}
+{% endfor %}
+        ]
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+          "show": {{ xray_reality_show_debug | to_json }},
+          "target": "{{ xray_gate_reality_target }}",
+          "serverNames": {{ xray_gate_pairs | map(attribute='gate_server_name_candidates') | flatten | unique | list | to_json }},
+          "privateKey": "{{ xray_reality_private_key }}",
+          "maxTimeDiff": {{ xray_reality_max_time_diff }},
+          "shortIds": {{ xray_gate_pairs | map(attribute='gate_short_id') | unique | list | to_json }}
+        }
+      },
+{% if xray_sniffing_enabled %}
+      "sniffing": {
+        "enabled": true,
+        "destOverride": {{ xray_sniffing_dest_override | to_json }}
+      }
+{% else %}
+      "sniffing": {
+        "enabled": false
+      }
+{% endif %}
+    }
+{% endif %}
+{% if xray_host_is_proxy and (xray_proxy_pairs | length > 0) %}
+{{ inbound_comma() }}    {
+      "tag": "proxy-in",
+      "listen": "{{ xray_listen_address }}",
+      "port": {{ xray_proxy_listen_port }},
+      "protocol": "vless",
+      "settings": {
+        "decryption": "none",
+        "clients": [
+{% for pair in xray_proxy_pairs %}
+          {
+            "id": "{{ pair.proxy_id }}",
+            "email": "{{ pair.proxy_email }}",
+            "flow": "{{ xray_vless_flow }}"
+          }{% if not loop.last %},{% endif %}
+{% endfor %}
+        ]
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+          "show": {{ xray_reality_show_debug | to_json }},
+          "target": "{{ xray_proxy_reality_target }}",
+          "serverNames": {{ xray_proxy_pairs | map(attribute='proxy_server_name_candidates') | flatten | unique | list | to_json }},
+          "privateKey": "{{ xray_reality_private_key }}",
+          "maxTimeDiff": {{ xray_reality_max_time_diff }},
+          "shortIds": {{ xray_proxy_pairs | map(attribute='proxy_short_id') | unique | list | to_json }}
+        }
+      }
+    }
+{% endif %}
+  ],
+  "outbounds": [
+{% if xray_host_is_gate and (xray_gate_pairs | length > 0) %}
+    {
+      "tag": "blocked",
+      "protocol": "blackhole"
+    }{% if xray_gate_pairs | length > 0 %},{% endif %}
+{% for pair in xray_gate_pairs %}
+    {
+      "tag": "to-{{ pair.pair_key }}",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "{{ hostvars[pair.proxy].xray_proxy_public_address | default(hostvars[pair.proxy].ansible_host | default(pair.proxy)) }}",
+            "port": {{ hostvars[pair.proxy].xray_proxy_listen_port | default(xray_proxy_listen_port) }},
+            "users": [
+              {
+                "id": "{{ pair.proxy_id }}",
+                "encryption": "none",
+                "flow": "{{ xray_vless_flow }}"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "{{ pair.proxy_server_name }}",
+          "fingerprint": "{{ hostvars[pair.proxy].xray_proxy_reality_fingerprint | default(xray_proxy_reality_fingerprint) }}",
+          "password": "{{ hostvars[pair.proxy].xray_reality_public_key }}",
+          "shortId": "{{ pair.proxy_short_id }}",
+          "spiderX": "{{ pair.spider_x }}"
+        }
+      }
+    }{% if not loop.last %},{% endif %}
+{% endfor %}
+{% elif xray_host_is_proxy and (xray_proxy_pairs | length > 0) %}
+    {
+      "tag": "direct",
+      "protocol": "freedom",
+      "settings": {
+        "domainStrategy": "{{ xray_routing_domain_strategy }}"
+      }
+    }
+{% else %}
+    {
+      "tag": "direct",
+      "protocol": "freedom",
+      "settings": {
+        "domainStrategy": "{{ xray_routing_domain_strategy }}"
+      }
+    }
+{% endif %}
+  ]{% if xray_host_is_gate and (xray_gate_pairs | length > 0) %},
+  "routing": {
+    "domainStrategy": "{{ xray_routing_domain_strategy }}",
+    "rules": [
+{% for pair in xray_gate_pairs %}
+      {
+        "type": "field",
+        "user": ["{{ pair.gate_email }}"],
+        "outboundTag": "to-{{ pair.pair_key }}",
+        "ruleTag": "{{ pair.pair_key }}"
+      }{% if not loop.last %},{% endif %}
+{% endfor %}
+    ]
+  }
+{% endif %}
+}

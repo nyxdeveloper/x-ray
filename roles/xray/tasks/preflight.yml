@@ -1,0 +1,174 @@
+---
+- name: Mark host Xray roles
+  set_fact:
+    xray_host_is_gate: "{{ 'gates' in group_names }}"
+    xray_host_is_proxy: "{{ 'proxy' in group_names }}"
+
+- name: Assert host is not in both Xray groups at once
+  assert:
+    that:
+      - not (xray_host_is_gate and xray_host_is_proxy)
+    fail_msg: Hosts cannot belong to both the gates and proxy groups for this role.
+
+- name: Assert Xray matrix is defined
+  assert:
+    that:
+      - tunnels | length > 0
+      - tunnel_users | length > 0
+    fail_msg: Define at least one tunnel and one tunnel user before enabling the xray role.
+  run_once: true
+
+- name: Assert tunnel names are unique
+  assert:
+    that:
+      - tunnels | map(attribute='name') | list | length == tunnels | map(attribute='name') | unique | list | length
+    fail_msg: Tunnel names must be unique.
+  run_once: true
+
+- name: Assert tunnel user names are unique
+  assert:
+    that:
+      - tunnel_users | map(attribute='name') | list | length == tunnel_users | map(attribute='name') | unique | list | length
+    fail_msg: tunnel_users names must be unique.
+  run_once: true
+
+- name: Validate tunnel definitions
+  assert:
+    that:
+      - item.name | length > 0
+      - item.gate in groups['gates']
+      - item.proxy in groups['proxy']
+    fail_msg: "Tunnel {{ item | to_nice_yaml(indent=2) }} references an unknown gate or proxy."
+  loop: "{{ tunnels }}"
+  loop_control:
+    label: "{{ item.name }}"
+  run_once: true
+
+- name: Build tunnel lookup map
+  set_fact:
+    xray_tunnels_by_name: "{{ dict(tunnels | map(attribute='name') | zip(tunnels)) }}"
+
+- name: Validate tunnel user references
+  assert:
+    that:
+      - item.1 in xray_tunnels_by_name
+    fail_msg: "Tunnel user {{ item.0.name }} references unknown tunnel {{ item.1 }}."
+  loop: "{{ tunnel_users | subelements('tunnels') }}"
+  loop_control:
+    label: "{{ item.0.name }} -> {{ item.1 }}"
+  run_once: true
+
+- name: Assert gate server name defaults are not empty
+  assert:
+    that:
+      - (hostvars[item.gate].xray_gate_reality_server_names | default([]) | unique | list | length) > 0
+    fail_msg: "Gate server-name pool is empty for tunnel {{ item.name }}."
+  loop: "{{ tunnels }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.gate_server_names is not defined
+  run_once: true
+
+- name: Assert proxy server name defaults are not empty
+  assert:
+    that:
+      - (hostvars[item.proxy].xray_proxy_reality_server_names | default([]) | unique | list | length) > 0
+    fail_msg: "Proxy server-name pool is empty for tunnel {{ item.name }}."
+  loop: "{{ tunnels }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.proxy_server_names is not defined
+  run_once: true
+
+- name: Assert tunnel-specific gate server name pools are not empty
+  assert:
+    that:
+      - item.gate_server_names | unique | list | length > 0
+    fail_msg: "Tunnel-specific gate server-name pool is empty for tunnel {{ item.name }}."
+  loop: "{{ tunnels }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.gate_server_names is defined
+  run_once: true
+
+- name: Assert tunnel-specific proxy server name pools are not empty
+  assert:
+    that:
+      - item.proxy_server_names | unique | list | length > 0
+    fail_msg: "Tunnel-specific proxy server-name pool is empty for tunnel {{ item.name }}."
+  loop: "{{ tunnels }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.proxy_server_names is defined
+  run_once: true
+
+- name: Expand tunnel and user matrix
+  set_fact:
+    xray_tunnel_user_pairs: "{{ (xray_tunnel_user_pairs | default([])) + [xray_pair] }}"
+  vars:
+    xray_tunnel: "{{ xray_tunnels_by_name[item.1] }}"
+    xray_pair_key: "{{ item.1 }}--{{ item.0.name }}"
+    xray_gate_server_name_candidates: >-
+      {{
+        (
+          xray_tunnel.gate_server_names
+          | default(hostvars[xray_tunnel.gate].xray_gate_reality_server_names)
+        ) | unique | list
+      }}
+    xray_proxy_server_name_candidates: >-
+      {{
+        (
+          xray_tunnel.proxy_server_names
+          | default(hostvars[xray_tunnel.proxy].xray_proxy_reality_server_names)
+        ) | unique | list
+      }}
+    xray_pair:
+      pair_key: "{{ xray_pair_key }}"
+      tunnel_name: "{{ item.1 }}"
+      user_name: "{{ item.0.name }}"
+      gate: "{{ xray_tunnel.gate }}"
+      proxy: "{{ xray_tunnel.proxy }}"
+      gate_email: "{{ xray_pair_key }}@gate"
+      proxy_email: "{{ xray_pair_key }}@proxy"
+      gate_id: "{{ ('gate:' ~ xray_pair_key) | to_uuid(namespace=xray_uuid_namespace) }}"
+      proxy_id: "{{ ('proxy:' ~ xray_pair_key) | to_uuid(namespace=xray_uuid_namespace) }}"
+      gate_short_id: "{{ (('gate:' ~ xray_pair_key ~ ':' ~ xray_shortid_salt) | hash('sha256'))[:16] }}"
+      proxy_short_id: "{{ (('proxy:' ~ xray_pair_key ~ ':' ~ xray_shortid_salt) | hash('sha256'))[:16] }}"
+      display_name: "{{ item.0.display_name | default(item.0.name) }}"
+      spider_x: "{{ item.0.spider_x | default('/' ~ item.0.name ~ '/' ~ item.1) }}"
+      gate_server_name: "{{ (xray_gate_server_name_candidates | random(seed='gate-sni:' ~ xray_pair_key ~ ':' ~ xray_server_name_rotation_token)) | default('') }}"
+      proxy_server_name: "{{ (xray_proxy_server_name_candidates | random(seed='proxy-sni:' ~ xray_pair_key ~ ':' ~ xray_server_name_rotation_token)) | default('') }}"
+      gate_server_name_candidates: "{{ xray_gate_server_name_candidates }}"
+      proxy_server_name_candidates: "{{ xray_proxy_server_name_candidates }}"
+  loop: "{{ tunnel_users | subelements('tunnels') }}"
+  loop_control:
+    label: "{{ item.0.name }} -> {{ item.1 }}"
+
+- name: Assert gate server name pools are not empty
+  assert:
+    that:
+      - item.gate_server_name_candidates | length > 0
+    fail_msg: "No gate REALITY server names resolved for {{ item.pair_key }}."
+  loop: "{{ xray_tunnel_user_pairs }}"
+  loop_control:
+    label: "{{ item.pair_key }}"
+  run_once: true
+
+- name: Assert proxy server name pools are not empty
+  assert:
+    that:
+      - item.proxy_server_name_candidates | length > 0
+    fail_msg: "No proxy REALITY server names resolved for {{ item.pair_key }}."
+  loop: "{{ xray_tunnel_user_pairs }}"
+  loop_control:
+    label: "{{ item.pair_key }}"
+  run_once: true
+
+- name: Select host-local tunnel matrix
+  set_fact:
+    xray_gate_pairs: "{{ xray_tunnel_user_pairs | selectattr('gate', 'equalto', inventory_hostname) | list }}"
+    xray_proxy_pairs: "{{ xray_tunnel_user_pairs | selectattr('proxy', 'equalto', inventory_hostname) | list }}"
+
+- name: Decide whether the host should run Xray
+  set_fact:
+    xray_host_should_run: "{{ (xray_gate_pairs | length > 0) or (xray_proxy_pairs | length > 0) }}"

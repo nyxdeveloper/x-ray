@@ -1,0 +1,39 @@
+---
+- name: Render Xray systemd unit
+  template:
+    src: xray.service.j2
+    dest: "{{ xray_service_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: xray_unit_file
+
+- name: Render active Xray configuration
+  template:
+    src: config.json.j2
+    dest: "{{ xray_config_path }}"
+    owner: root
+    group: "{{ xray_system_group }}"
+    mode: "0640"
+    validate: "{{ xray_binary_path }} run -test -format json -config %s"
+  when: xray_host_should_run
+  register: xray_config_file
+
+- name: Reload systemd after unit changes
+  systemd_service:
+    daemon_reload: true
+  when: xray_unit_file.changed
+
+- name: Ensure Xray service is enabled and started
+  service:
+    name: "{{ xray_service_name }}"
+    enabled: true
+    state: "{{ 'restarted' if (xray_unit_file.changed or (xray_config_file is defined and xray_config_file.changed)) else 'started' }}"
+  when: xray_host_should_run
+
+- name: Stop Xray on hosts without assigned tunnels
+  service:
+    name: "{{ xray_service_name }}"
+    enabled: false
+    state: stopped
+  when: not xray_host_should_run

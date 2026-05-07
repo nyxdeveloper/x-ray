@@ -1,0 +1,21 @@
+---
+- name: Build local Xray client artifacts
+  block:
+    - name: Ensure local artifact directory exists
+      file:
+        path: "{{ xray_client_artifacts_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Render Xray client links artifact
+      template:
+        src: client-links.yaml.j2
+        dest: "{{ xray_client_artifacts_file }}"
+        mode: "0644"
+  delegate_to: localhost
+  connection: local
+  run_once: true
+  become: false
+  vars:
+    ansible_become: false
+  when: xray_generate_client_artifacts

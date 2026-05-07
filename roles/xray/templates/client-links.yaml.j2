@@ -1,0 +1,18 @@
+---
+generated_at: "{{ ansible_date_time.iso8601 }}"
+links:
+{% for pair in xray_tunnel_user_pairs | sort(attribute='pair_key') %}
+  - tunnel: "{{ pair.tunnel_name }}"
+    user: "{{ pair.user_name }}"
+    gate: "{{ pair.gate }}"
+    proxy: "{{ pair.proxy }}"
+    remark: "{{ pair.display_name }} via {{ pair.tunnel_name }}"
+    server: "{{ hostvars[pair.gate].xray_gate_public_address | default(hostvars[pair.gate].ansible_host | default(pair.gate)) }}"
+    port: {{ hostvars[pair.gate].xray_gate_listen_port | default(xray_gate_listen_port) }}
+    server_name: "{{ pair.gate_server_name }}"
+    public_key: "{{ hostvars[pair.gate].xray_reality_public_key }}"
+    short_id: "{{ pair.gate_short_id }}"
+    uuid: "{{ pair.gate_id }}"
+    uri: >-
+      vless://{{ pair.gate_id }}@{{ hostvars[pair.gate].xray_gate_public_address | default(hostvars[pair.gate].ansible_host | default(pair.gate)) }}:{{ hostvars[pair.gate].xray_gate_listen_port | default(xray_gate_listen_port) }}?type={{ xray_client_link_type }}&security=reality&encryption=none&flow={{ xray_vless_flow }}&sni={{ pair.gate_server_name | urlencode }}&fp={{ (hostvars[pair.gate].xray_gate_reality_fingerprint | default(xray_gate_reality_fingerprint)) | urlencode }}&pbk={{ hostvars[pair.gate].xray_reality_public_key | urlencode }}&sid={{ pair.gate_short_id | urlencode }}&spx={{ pair.spider_x | urlencode }}#{{ (pair.display_name ~ ' via ' ~ pair.tunnel_name) | urlencode }}
+{% endfor %}

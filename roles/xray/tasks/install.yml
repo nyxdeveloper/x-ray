@@ -1,0 +1,264 @@
+---
+- name: Install Xray dependencies
+  package:
+    name: "{{ xray_packages }}"
+    state: present
+
+- name: Ensure Xray service account exists
+  group:
+    name: "{{ xray_system_group }}"
+    system: true
+    state: present
+
+- name: Ensure Xray service user exists
+  user:
+    name: "{{ xray_system_user }}"
+    group: "{{ xray_system_group }}"
+    create_home: false
+    home: "{{ xray_state_dir }}"
+    shell: /usr/sbin/nologin
+    system: true
+    state: present
+
+- name: Ensure Xray directories exist
+  file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ xray_config_dir }}"
+      mode: "0755"
+    - path: "{{ xray_download_dir }}"
+      mode: "0755"
+    - path: "{{ xray_state_dir }}"
+      owner: "{{ xray_system_user }}"
+      group: "{{ xray_system_group }}"
+      mode: "0750"
+    - path: "{{ xray_log_dir }}"
+      owner: "{{ xray_system_user }}"
+      group: "{{ xray_system_group }}"
+      mode: "0750"
+
+- name: Check installed Xray binary
+  stat:
+    path: "{{ xray_binary_path }}"
+  register: xray_binary_stat
+
+- name: Read installed Xray version
+  command: "{{ xray_binary_path }} version"
+  register: xray_installed_version_raw
+  changed_when: false
+  when: xray_binary_stat.stat.exists
+
+- name: Build installed Xray version text
+  set_fact:
+    xray_installed_version_text: >-
+      {{
+        (
+          (xray_installed_version_raw.stdout_lines | default([]))
+          + (xray_installed_version_raw.stderr_lines | default([]))
+        ) | join('\n')
+      }}
+  when: xray_binary_stat.stat.exists
+
+- name: Parse installed Xray version
+  set_fact:
+    xray_installed_version_first_line: "{{ xray_installed_version_text.splitlines() | first | default('') }}"
+    xray_installed_version: >-
+      {{
+        (
+          xray_installed_version_text.splitlines()
+          | first
+          | default('')
+          | split(' ')
+        )[1] | default('')
+      }}
+  when:
+    - xray_binary_stat.stat.exists
+    - xray_installed_version_text.splitlines() | length > 0
+
+- name: Set empty installed Xray version when output is blank
+  set_fact:
+    xray_installed_version_first_line: ""
+    xray_installed_version: ""
+  when:
+    - xray_binary_stat.stat.exists
+    - xray_installed_version_text.splitlines() | length == 0
+
+- name: Assert installed Xray version was parsed successfully
+  assert:
+    that:
+      - xray_installed_version | length > 0
+      - xray_installed_version is match('^[0-9]+\\.[0-9]+\\.[0-9]+$')
+    fail_msg: >-
+      Unable to parse installed Xray version on {{ inventory_hostname }}.
+      first_line={{ xray_installed_version_first_line | trim }}
+      output={{ xray_installed_version_text | trim }}
+  when: xray_binary_stat.stat.exists
+
+- name: Assert current architecture is supported
+  assert:
+    that:
+      - ansible_architecture in xray_arch_map
+    fail_msg: "Unsupported architecture for Xray release archive: {{ ansible_architecture }}."
+
+- name: Normalize desired Xray version
+  set_fact:
+    xray_version_resolved: "{{ xray_version | regex_replace('^v', '') }}"
+  when: xray_version != 'latest'
+
+- name: Decide whether release metadata lookup is required
+  set_fact:
+    xray_release_lookup_required: "{{ xray_version == 'latest' or (xray_installed_version | default('') != (xray_version_resolved | default(''))) }}"
+
+- name: Resolve desired Xray release endpoint
+  set_fact:
+    xray_release_api_url: >-
+      {{
+        xray_github_api_base ~ '/' ~ (
+          'latest'
+          if xray_version == 'latest'
+          else 'tags/' ~ (
+            xray_version
+            if xray_version is match('^v')
+            else 'v' ~ xray_version
+          )
+        )
+      }}
+  when: xray_release_lookup_required
+
+- name: Fetch Xray release metadata
+  uri:
+    url: "{{ xray_release_api_url }}"
+    method: GET
+    return_content: true
+    status_code: 200
+    timeout: "{{ xray_download_timeout }}"
+  register: xray_release_metadata
+  when: xray_release_lookup_required
+  until: xray_release_metadata is succeeded
+  retries: "{{ xray_download_retries }}"
+  delay: "{{ xray_download_retry_delay }}"
+
+- name: Resolve Xray release and asset names
+  set_fact:
+    xray_release_tag: "{{ xray_release_metadata.json.tag_name if xray_release_lookup_required else 'v' ~ xray_version_resolved }}"
+    xray_release_version: "{{ xray_release_metadata.json.tag_name | regex_replace('^v', '') if xray_release_lookup_required else xray_version_resolved }}"
+    xray_archive_name: "Xray-linux-{{ xray_arch_map[ansible_architecture] }}.zip"
+    xray_archive_digest_name: "Xray-linux-{{ xray_arch_map[ansible_architecture] }}.zip.dgst"
+
+- name: Select release download assets
+  set_fact:
+    xray_archive_asset: >-
+      {{
+        xray_release_metadata.json.assets
+        | selectattr('name', 'equalto', xray_archive_name)
+        | list
+        | first
+        | default({})
+      }}
+    xray_archive_digest_asset: >-
+      {{
+        xray_release_metadata.json.assets
+        | selectattr('name', 'equalto', xray_archive_digest_name)
+        | list
+        | first
+        | default({})
+      }}
+  when: xray_release_lookup_required
+
+- name: Assert release assets were found
+  assert:
+    that:
+      - xray_archive_asset is mapping
+      - xray_archive_asset.browser_download_url is defined
+      - xray_archive_digest_asset is mapping
+      - xray_archive_digest_asset.browser_download_url is defined
+    fail_msg: "Could not find Linux release assets for {{ ansible_architecture }} in {{ xray_release_tag }}."
+  when: xray_release_lookup_required
+
+- name: Decide whether Xray must be installed or upgraded
+  set_fact:
+    xray_install_required: "{{ (not xray_binary_stat.stat.exists) or (xray_installed_version | default('') != xray_release_version) }}"
+
+- name: Prepare release extraction directory
+  file:
+    path: "{{ xray_download_dir }}/{{ xray_release_tag }}"
+    state: directory
+    mode: "0755"
+  when: xray_install_required
+
+- name: Download Xray archive checksum
+  get_url:
+    url: "{{ xray_archive_digest_asset.browser_download_url }}"
+    dest: "{{ xray_download_dir }}/{{ xray_release_tag }}/{{ xray_archive_digest_name }}"
+    mode: "0644"
+    timeout: "{{ xray_download_timeout }}"
+    force: false
+  register: xray_download_checksum_result
+  when: xray_install_required
+  until: xray_download_checksum_result is succeeded
+  retries: "{{ xray_download_retries }}"
+  delay: "{{ xray_download_retry_delay }}"
+
+- name: Read archive checksum file
+  slurp:
+    src: "{{ xray_download_dir }}/{{ xray_release_tag }}/{{ xray_archive_digest_name }}"
+  register: xray_archive_digest_file
+  when: xray_install_required
+
+- name: Parse archive checksum
+  set_fact:
+    xray_archive_checksum: >-
+      {{
+        (
+          xray_archive_digest_file.content
+          | b64decode
+          | regex_findall('[0-9a-f]{64}')
+          | first
+        ) | default('')
+      }}
+  when: xray_install_required
+
+- name: Assert archive checksum was parsed successfully
+  assert:
+    that:
+      - xray_archive_checksum | length == 64
+    fail_msg: >-
+      Unable to parse SHA256 checksum from
+      {{ xray_download_dir }}/{{ xray_release_tag }}/{{ xray_archive_digest_name }}.
+  when: xray_install_required
+
+- name: Download Xray archive
+  get_url:
+    url: "{{ xray_archive_asset.browser_download_url }}"
+    dest: "{{ xray_download_dir }}/{{ xray_release_tag }}/{{ xray_archive_name }}"
+    checksum: "sha256:{{ xray_archive_checksum }}"
+    mode: "0644"
+    timeout: "{{ xray_download_timeout }}"
+    force: false
+  register: xray_download_archive_result
+  when: xray_install_required
+  until: xray_download_archive_result is succeeded
+  retries: "{{ xray_download_retries }}"
+  delay: "{{ xray_download_retry_delay }}"
+
+- name: Extract Xray archive
+  unarchive:
+    src: "{{ xray_download_dir }}/{{ xray_release_tag }}/{{ xray_archive_name }}"
+    dest: "{{ xray_download_dir }}/{{ xray_release_tag }}"
+    remote_src: true
+    creates: "{{ xray_download_dir }}/{{ xray_release_tag }}/xray"
+  when: xray_install_required
+
+- name: Install Xray binary
+  copy:
+    src: "{{ xray_download_dir }}/{{ xray_release_tag }}/xray"
+    dest: "{{ xray_binary_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+    remote_src: true
+  when: xray_install_required
